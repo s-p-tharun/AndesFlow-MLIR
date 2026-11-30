@@ -57,14 +57,16 @@ Building `AndesQuantPass.cpp` as an out-of-tree MLIR plugin involved applying se
 ### Baseline: Unoptimized Sample AI Layer (`test.mlir`)
 First, `mlir-opt-23` loads the out-of-tree plugin (`libAndesQuantPass.so`) and scans `@andes_quant_layer`. In the unoptimized IR, redundant multiplications like `%0 = arith.muli %arg0, %c1_i32 : i32` and power-of-2 multiplications (`* 8`, `* 4`) are still present:
 
-![Baseline Scan](screenshots/01_baseline_scan.png)
+<img width="930" height="644" alt="image" src="https://github.com/user-attachments/assets/f959e5b9-a1ea-444f-a2c7-a08188aa163d" />
+
 
 ---
 
 ### Stage 1: Algebraic Cleanup (Identity Elimination)
 Multiplying any integer by `1` (`x * 1` or `1 * x`) never changes its value. Stage 1 detects identity multiplications, bypasses them by wiring `%arg0` directly into downstream instructions, and erases the redundant `arith.muli` operation—while leaving adjacent additions (`%arg0 + 1`) untouched:
 
-![Stage 1 Output](screenshots/02_stage1_identity_elim.png)
+<img width="940" height="509" alt="image" src="https://github.com/user-attachments/assets/66f3fc89-3754-494f-9d09-97128c678d1a" />
+
 
 ---
 
@@ -78,7 +80,8 @@ Stage 2 acts as a hardware-aware **traffic controller** between two execution ci
 
 As shown below, `* 8` and `* 4` are converted into `arith.shli`, while `* 7` and `* 9` remain `arith.muli` to guarantee exact arithmetic accuracy:
 
-![Stage 2 Output](screenshots/03_stage2_strength_reduction.png)
+<img width="940" height="643" alt="image" src="https://github.com/user-attachments/assets/13f9e7f3-b321-4b50-94e5-6fdb0ffabad9" />
+
 
 ---
 
@@ -87,7 +90,8 @@ Unused constants left behind by earlier stages (such as `%c4_i32`) are cleaned u
 
 In the final `RV64IM` assembly, power-of-2 multiplications appear as single-cycle `slli` instructions, LLVM further decomposes `* 7` and `* 9` into shift-add/subtract sequences, and `arith.maxsi` lowers into a branchless 3-instruction ReLU (`sgtz`, `neg`, `and`):
 
-![Stage 3 RISC-V Assembly](screenshots/04_stage3_riscv_asm.png)
+<img width="940" height="611" alt="image" src="https://github.com/user-attachments/assets/accea9da-ce29-4d5c-bf52-52ea734e2d1f" />
+
 
 ---
 
